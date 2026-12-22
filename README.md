@@ -129,6 +129,7 @@ normal.
 | Red parts are black | Use `7.50in-bv3-bwr`. Red needs a 3-colour panel |
 | Log: `CRASH DETECTED … Task wdt` | Keep the `CONFIG_ESP_TASK_WDT_TIMEOUT_S` setting. ESPHome rolls back to the previous firmware automatically |
 | Nothing at all on the panel | Check the FPC cable and try the A/B switch |
+| Weather is missing, shows `-` | Check the weather entity IDs. After a Home Assistant restart it appears once the weather source has sent its first values |
 | Display not updating | Check that `sensor.eink_calendar` has attributes in Developer tools. Check the ESPHome logs for `Got attribute state` |
 | Log: `… took a long time for an operation` | Harmless. E-paper refreshes are slow |
 

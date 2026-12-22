@@ -19,7 +19,17 @@ template:
         event: start
       - trigger: event
         event_type: event_template_reloaded
+      # Weather data often arrives only after Home Assistant has started
+      - trigger: state
+        entity_id: sensor.my_station_outdoor_temperature
+        from:
+          - unavailable
+          - unknown
+        not_to:
+          - unavailable
+          - unknown
     actions:
+      - delay: 5
       - action: calendar.get_events
         target:
           entity_id:

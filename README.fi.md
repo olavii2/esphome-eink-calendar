@@ -108,6 +108,7 @@ kohdalta.
 | Rakeinen, sotkuinen kuva | Väärä `display_model`. Tarkista paneelin tarra |
 | Punainen näkyy mustana | Käytä mallia `7.50in-bv3-bwr`. Punainen vaatii kolmivärisen paneelin |
 | Lokissa `CRASH DETECTED … Task wdt` | Pidä `CONFIG_ESP_TASK_WDT_TIMEOUT_S`-asetus. ESP palaa itse edelliseen versioon |
+| Säätiedot puuttuvat, tilalla `-` | Tarkista sääentiteettien nimet. HA:n käynnistyksen jälkeen tiedot tulevat, kun säälähde on lähettänyt ensimmäiset arvot |
 | Näytöllä ei mitään | Tarkista FPC-kaapeli ja kokeile A/B-kytkintä |
 | Lokissa `… took a long time` | Harmiton. E-paper-päivitys on hidas |
 
