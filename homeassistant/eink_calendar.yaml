@@ -1,0 +1,83 @@
+# =====================================================================
+#  E-paper calendar – Home Assistant package
+#  Variant: weather from a weather.* entity (e.g. Met.no "weather.forecast_home")
+#
+#  1. Change the calendar entity IDs below.
+#  2. Change WEATHER below in every attribute (search: weather.forecast_home).
+#  3. Translate the texts marked with "# text" if you want another language.
+#
+#  Creates: sensor.eink_calendar (state = last update time, data in attributes)
+# =====================================================================
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: /15
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    actions:
+      - action: calendar.get_events
+        target:
+          entity_id:
+            - calendar.family          # <-- your calendar(s)
+        data:
+          duration:
+            days: 7
+        response_variable: cal
+    sensor:
+      - name: Eink calendar
+        unique_id: eink_calendar
+        icon: mdi:calendar-text
+        state: "{{ now().strftime('%H:%M') }}"
+        attributes:
+          # One event per line: FLAG|DAY LABEL|TIME|TITLE  (FLAG: T today, W weekend, N normal)
+          events: |
+            {%- set days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] -%}{# text #}
+            {%- set txt_today = 'Today' -%}{# text #}
+            {%- set txt_tomorrow = 'Tomorrow' -%}{# text #}
+            {%- set txt_all_day = 'all day' -%}{# text #}
+            {%- set ns = namespace(ev=[]) -%}
+            {%- for c in cal.values() -%}{%- set ns.ev = ns.ev + c.events -%}{%- endfor -%}
+            {%- for e in ns.ev | sort(attribute='start') -%}
+            {%- set d = strptime(e.start[:10], '%Y-%m-%d').date() -%}
+            {%- set diff = (d - now().date()).days -%}
+            {%- set flag = 'T' if diff <= 0 else ('W' if d.weekday() >= 5 else 'N') -%}
+            {%- set label = txt_today if diff <= 0 else txt_tomorrow if diff == 1 else days[d.weekday()] ~ ' ' ~ d.day ~ '.' ~ d.month ~ '.' -%}
+            {{ flag }}|{{ label }}|{{ e.start[11:16] if 'T' in e.start else txt_all_day }}|{{ e.summary | replace('\n', ' ') | truncate(32, true, '...', 0) }}
+            {% endfor -%}
+          temp: >
+            {% set t = state_attr('weather.forecast_home', 'temperature') %}
+            {{ (t | float) | round(0) | int ~ '°' if t | is_number else '-' }}
+          line1: >
+            {% set s = states('weather.forecast_home') %}
+            {% set names = {
+                 'clear-night': 'Clear', 'cloudy': 'Cloudy', 'exceptional': 'Exceptional',
+                 'fog': 'Fog', 'hail': 'Hail', 'lightning': 'Thunder',
+                 'lightning-rainy': 'Thunderstorm', 'partlycloudy': 'Partly cloudy',
+                 'pouring': 'Heavy rain', 'rainy': 'Rain', 'snowy': 'Snow',
+                 'snowy-rainy': 'Sleet', 'sunny': 'Sunny', 'windy': 'Windy',
+                 'windy-variant': 'Windy' } %}{# text #}
+            {{ names.get(s, s) }}
+          line2: >
+            {% set t = state_attr('weather.forecast_home', 'apparent_temperature') %}
+            {{ 'Feels like ' ~ ((t | float) | round(0) | int) ~ '°' if t | is_number else '' }}{# text #}
+          line3: >
+            {% set w = 'weather.forecast_home' %}
+            {% set s = state_attr(w, 'wind_speed') %}
+            {% set g = state_attr(w, 'wind_gust_speed') %}
+            {% set d = state_attr(w, 'wind_bearing') %}
+            {% set unit = state_attr(w, 'wind_speed_unit') or '' %}
+            {% set compass = ['N','NE','E','SE','S','SW','W','NW'] %}{# text #}
+            {% if s | is_number %}
+            Wind {{ (s | float) | round(1) }}{# text #}
+            {%- if g | is_number %} ({{ (g | float) | round(1) }}){% endif %}
+            {{ unit }}
+            {%- if d | is_number %} {{ compass[((d | float + 22.5) / 45) | int % 8] }}{% endif %}
+            {% endif %}
+          line4: >
+            {% set w = 'weather.forecast_home' %}
+            {% set h = state_attr(w, 'humidity') %}
+            {% set p = state_attr(w, 'pressure') %}
+            {{ (h | float) | round(0) | int if h | is_number else '-' }} %,
+            {{ (p | float) | round(0) | int if p | is_number else '-' }} {{ state_attr(w, 'pressure_unit') or '' }}

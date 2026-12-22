@@ -1,0 +1,241 @@
+# =====================================================================
+#  E-paper calendar for Home Assistant (ESPHome)
+#
+#  Hardware:  Waveshare 7.5" e-Paper, 800x480 (black/white or black/white/red)
+#             + Waveshare e-Paper ESP32 Driver Board (Rev 3)
+#  Needs:     the Home Assistant package from /homeassistant in this repo
+#
+#  Edit only the "substitutions" block below.
+# =====================================================================
+substitutions:
+  name: eink-calendar
+  friendly_name: E-ink calendar
+
+  # Sensor created by the Home Assistant package (do not change
+  # unless you renamed the sensor there)
+  ha_sensor: sensor.eink_calendar
+
+  # --- Display panel -------------------------------------------------
+  # Check the sticker on the back of the panel:
+  #   3-colour black/white/red (e.g. 075RW-Z08):  7.50in-bv3-bwr
+  #   black/white V2:                             7.50inV2
+  # If the log shows "Timeout while displaying image!", flip busy_inverted.
+  display_model: 7.50in-bv3-bwr
+  busy_inverted: "true"
+
+  # --- Pins: Waveshare e-Paper ESP32 Driver Board -----------------------
+  pin_clk: GPIO13
+  pin_mosi: GPIO14
+  pin_cs: GPIO15
+  pin_dc: GPIO27
+  pin_busy: GPIO25
+  pin_reset: GPIO26
+
+  # --- Language (see README for Finnish and other examples) ----------
+  day_1: Sunday
+  day_2: Monday
+  day_3: Tuesday
+  day_4: Wednesday
+  day_5: Thursday
+  day_6: Friday
+  day_7: Saturday
+  month_1: January
+  month_2: February
+  month_3: March
+  month_4: April
+  month_5: May
+  month_6: June
+  month_7: July
+  month_8: August
+  month_9: September
+  month_10: October
+  month_11: November
+  month_12: December
+  txt_updated: updated
+  txt_no_events: No upcoming events
+
+# =====================================================================
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # Sending a 3-colour frame takes longer than the default watchdog allows
+      CONFIG_ESP_TASK_WDT_TIMEOUT_S: "30"
+
+logger:
+
+api:
+  encryption:
+    key: !secret eink_api_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: clock_ha
+
+# Redraw once, 3 s after the last value has arrived from Home Assistant
+script:
+  - id: redraw
+    mode: restart
+    then:
+      - delay: 3s
+      - component.update: epaper
+
+text_sensor:
+  - platform: homeassistant
+    id: t_events
+    entity_id: ${ha_sensor}
+    attribute: events
+    on_value:
+      - script.execute: redraw
+  - platform: homeassistant
+    id: t_temp
+    entity_id: ${ha_sensor}
+    attribute: temp
+    on_value:
+      - script.execute: redraw
+  - platform: homeassistant
+    id: t_line1
+    entity_id: ${ha_sensor}
+    attribute: line1
+    on_value:
+      - script.execute: redraw
+  - platform: homeassistant
+    id: t_line2
+    entity_id: ${ha_sensor}
+    attribute: line2
+    on_value:
+      - script.execute: redraw
+  - platform: homeassistant
+    id: t_line3
+    entity_id: ${ha_sensor}
+    attribute: line3
+    on_value:
+      - script.execute: redraw
+  - platform: homeassistant
+    id: t_line4
+    entity_id: ${ha_sensor}
+    attribute: line4
+    on_value:
+      - script.execute: redraw
+
+font:
+  - file: "gfonts://Roboto"
+    id: f20
+    size: 20
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Roboto"
+    id: f30
+    size: 30
+    glyphsets: [GF_Latin_Core]
+  - file: { type: gfonts, family: Roboto, weight: 700 }
+    id: b24
+    size: 24
+    glyphsets: [GF_Latin_Core]
+  - file: { type: gfonts, family: Roboto, weight: 700 }
+    id: b30
+    size: 30
+    glyphsets: [GF_Latin_Core]
+  - file: { type: gfonts, family: Roboto, weight: 700 }
+    id: b60
+    size: 60
+    glyphs: "-0123456789°"
+  - file: { type: gfonts, family: Roboto, weight: 700 }
+    id: b130
+    size: 130
+    glyphs: "0123456789"
+
+spi:
+  clk_pin: ${pin_clk}
+  mosi_pin: ${pin_mosi}
+
+display:
+  - platform: waveshare_epaper
+    id: epaper
+    model: ${display_model}
+    data_rate: 4MHz
+    cs_pin: ${pin_cs}
+    dc_pin: ${pin_dc}
+    busy_pin:
+      number: ${pin_busy}
+      inverted: ${busy_inverted}
+    reset_pin: ${pin_reset}
+    reset_duration: 2ms
+    update_interval: never
+    lambda: |-
+      const char* days[] = {"${day_1}", "${day_2}", "${day_3}", "${day_4}",
+                            "${day_5}", "${day_6}", "${day_7}"};
+      const char* months[] = {"${month_1}", "${month_2}", "${month_3}", "${month_4}",
+                              "${month_5}", "${month_6}", "${month_7}", "${month_8}",
+                              "${month_9}", "${month_10}", "${month_11}", "${month_12}"};
+      // On a black/white panel red is drawn as black
+      const Color RED = Color(255, 0, 0);
+      it.fill(COLOR_OFF);
+
+      // ---- Left panel: date + weather ---------------------------------
+      it.filled_rectangle(0, 0, 260, 480, COLOR_ON);
+      auto now = id(clock_ha).now();
+      if (now.is_valid()) {
+        bool weekend = (now.day_of_week == 1 || now.day_of_week == 7);
+        Color dc = weekend ? RED : COLOR_OFF;
+        it.print(130, 40, id(b30), dc, TextAlign::CENTER, days[now.day_of_week - 1]);
+        it.printf(130, 130, id(b130), dc, TextAlign::CENTER, "%d", now.day_of_month);
+        it.print(130, 215, id(f30), COLOR_OFF, TextAlign::CENTER, months[now.month - 1]);
+      }
+      it.line(30, 248, 230, 248, COLOR_OFF);
+      it.print(130, 295, id(b60), COLOR_OFF, TextAlign::CENTER, id(t_temp).state.c_str());
+      it.print(130, 350, id(f20), COLOR_OFF, TextAlign::CENTER, id(t_line1).state.c_str());
+      it.print(130, 385, id(f20), COLOR_OFF, TextAlign::CENTER, id(t_line2).state.c_str());
+      it.print(130, 420, id(f20), COLOR_OFF, TextAlign::CENTER, id(t_line3).state.c_str());
+      it.print(130, 455, id(f20), COLOR_OFF, TextAlign::CENTER, id(t_line4).state.c_str());
+
+      // ---- Right side: events ------------------------------------------
+      // One event per line: FLAG|DAY LABEL|TIME|TITLE
+      // FLAG: T = today, W = weekend, N = normal day
+      std::string s = id(t_events).state, last;
+      int y = 20;
+      size_t pos = 0;
+      while (pos < s.size() && y < 420) {
+        size_t end = s.find('\n', pos);
+        if (end == std::string::npos) end = s.size();
+        std::string line = s.substr(pos, end - pos);
+        pos = end + 1;
+
+        std::vector<std::string> f;
+        size_t p = 0, q;
+        while (f.size() < 3 && (q = line.find('|', p)) != std::string::npos) {
+          f.push_back(line.substr(p, q - p));
+          p = q + 1;
+        }
+        f.push_back(line.substr(p));
+        if (f.size() < 4) continue;
+
+        if (f[1] != last) {
+          if (!last.empty()) y += 8;
+          bool hl = (f[0] == "T" || f[0] == "W");
+          Color c = hl ? RED : COLOR_ON;
+          it.print(285, y, id(b24), c, f[1].c_str());
+          y += 32;
+          it.line(285, y - 4, 780, y - 4, c);
+          if (hl) it.line(285, y - 3, 780, y - 3, c);
+          last = f[1];
+        }
+        it.print(295, y, id(f20), COLOR_ON, f[2].c_str());
+        it.print(390, y, id(f20), COLOR_ON, f[3].c_str());
+        y += 28;
+      }
+      if (last.empty())
+        it.print(285, 20, id(b24), COLOR_ON, "${txt_no_events}");
+      if (now.is_valid())
+        it.strftime(785, 470, id(f20), COLOR_ON, TextAlign::BOTTOM_RIGHT, "${txt_updated} %H:%M", now);
